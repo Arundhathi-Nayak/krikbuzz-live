@@ -113,7 +113,43 @@ Drop onto a train tunnel, switch tabs, refresh mid-over — **you still won't mi
 | `POST` | `/api/matches/:id/simulate` | Admin | Bowls next ball (optional `{ runs, extraType, isWicket }`) · `401`/`403` otherwise |
 
 ---
+---
 
+## Test Logins
+
+- **Fan account:** Sign up directly in the UI (**Sign in → Create account**) or via `POST /api/auth/signup` — public signup always assigns the `fan` role.
+- **Admin account (for `/api/matches/demo/simulate`):**
+  - **Email:** `admin@krikbuzz.live`
+  - **Password:** Set via `ADMIN_PASSWORD` in `.env` (local default in `.env.example`: `Admin@123`). For the live Render URL, use the admin password configured on Render *(shared in submission notes, not hardcoded in GitHub)*.
+
+---
+
+## Feature Status
+
+| Area | Feature | Status |
+|---|---|---|
+| Auth & roles | Signup, login, Bearer JWT, server-enforced `fan` / `admin` | Implemented |
+| Live feed | Sequenced balls, legal-ball overs, CRR/target/RRR, looping `demo` match | Implemented |
+| Realtime | WS `/ws?matchId=<id>&since=<seq>`, <1s fan-out, ordered reconnect replay | Implemented |
+| Predictions | `0-5`/`6-10`/`11+`, locked on over start, no duplicates (`409`), `10`/`3` scoring, live leaderboard | Implemented |
+| Fan chat | Realtime chat, `5/10s` rate limit (`429`), rule + AI moderation (`422`) | Implemented |
+| Grounded AI | Async 1-line ball commentary, "Ask the match" w/ DB fact sheet & refusal | Implemented |
+| Quality | Mobile-first responsive UI, loading/empty/error states, a11y, tests, docs | Implemented |
+| Good to have | Redis Pub/Sub 2-instance scaling (`REDIS_URL` + `docker-compose.yml`) | Implemented |
+| Good to have | AI innings summary with 3 highlights | Implemented |
+| Bonus | PWA offline scorecard (`sw.js` + `manifest.webmanifest`) | Implemented |
+| Bonus | Wicket alerts (SW `showNotification` for Android/iOS PWA + desktop fallback) | Implemented (open tab / active PWA; no closed-app VAPID push) |
+| Bonus | Voice "Ask the match" (Web Speech API) | Implemented |
+
+---
+
+## AI Usage Log
+
+- **Tools used:** Google Antigravity (AI coding assistant) for architecture planning, code scaffolding, debugging, and documentation.
+- **What AI helped build:** Unified Node.js/Express + native `ws` + React 18 PWA structure, multi-dialect DB adapter (SQL Server `mssql` locally, PostgreSQL `pg` on Render, SQLite for isolated tests), replay-buffering WS hub, scorecard engine, grounded AI modules, automated tests, and docs (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`).
+- **Debugging & manual edits:** Fixed React 18 `<StrictMode>` premature WebSocket close (`useMatchSocket.js`) and Windows IPv6 Vite proxy (`127.0.0.1:4000`), updated navbar logo to `icon.svg`, switched wicket notifications to Service Worker `showNotification()` for phone compatibility, replaced Mermaid diagram with universal ASCII diagram for VS Code preview, configured local SQL Server, pushed to GitHub, and deployed on Render.
+- **AI inside the app:** Ball commentary, chat abuse moderation (`422`), innings summary (3 highlights), and grounded "Ask the match" Q&A (supports Gemini / Groq / OpenRouter with deterministic DB fallback and numeric verification).
+- **Verification:** Reviewed and tested locally with SQL Server, verified browser/notification behavior, and tested live at https://krikbuzz-live-idml.onrender.com/.
 ## Run Locally (VS Code + SQL Server)
 
 ```bash

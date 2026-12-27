@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import sql from 'mssql/msnodesqlv8.js';
 import pg from 'pg';
 
 const { Pool } = pg;
@@ -15,73 +14,72 @@ function toPgParams(text) {
 function toMssqlParams(text) {
   let i = 0;
   return text.replace(/\?/g, () => `@__krikbuzz_param_${++i}`);
-
 }
 
 export async function createDatabase(config) {
 
-  // 1. Microsoft SQL Server - Windows Authentication
+  // 1. Microsoft SQL Server - Local Windows Authentication
   if (config.dbClient === 'mssql') {
+
+    // Load the Windows-specific driver only when SQL Server is selected.
+    const sqlModule = await import('mssql/msnodesqlv8.js');
+    const sql = sqlModule.default;
 
     let pool;
 
     try {
-     pool = await new sql.ConnectionPool({
-  connectionString:
-    'Driver={ODBC Driver 18 for SQL Server};' +
-    'Server=LAPTOP-FGBEUV9R\\SQLEXPRESS;' +
-    `Database=${config.mssql.database};` +
-    'Trusted_Connection=Yes;' +
-    'TrustServerCertificate=Yes;',
+      pool = await new sql.ConnectionPool({
+        connectionString:
+          'Driver={ODBC Driver 18 for SQL Server};' +
+          'Server=LAPTOP-FGBEUV9R\\SQLEXPRESS;' +
+          `Database=${config.mssql.database};` +
+          'Trusted_Connection=Yes;' +
+          'TrustServerCertificate=Yes;',
 
-  connectionTimeout: 30000,
-  requestTimeout: 30000,
+        connectionTimeout: 30000,
+        requestTimeout: 30000,
 
-  pool: {
-    max: 15,
-    min: 1,
-    idleTimeoutMillis: 30000,
-  },
-}).connect();
+        pool: {
+          max: 15,
+          min: 1,
+          idleTimeoutMillis: 30000,
+        },
+      }).connect();
 
-      console.log('[success] Connected to SQL Server using Windows Authentication');
+      console.log(
+        '[success] Connected to SQL Server using Windows Authentication'
+      );
 
     } catch (error) {
       console.error('[fatal] SQL Server connection failed:');
       console.dir(error, { depth: null });
-
-      if (error.originalError) {
-        console.error('Original error:');
-        console.dir(error.originalError, { depth: null });
-      }
-
       throw error;
     }
 
-  async function execute(text, params = []) {
-  const req = pool.request();
+    async function execute(text, params = []) {
+      const req = pool.request();
 
-  params.forEach((value, idx) => {
-    req.input(
-      `__krikbuzz_param_${idx + 1}`,
-      value === undefined ? null : value
-    );
-  });
+      params.forEach((value, idx) => {
+        req.input(
+          `__krikbuzz_param_${idx + 1}`,
+          value === undefined ? null : value
+        );
+      });
 
-  const query = toMssqlParams(text);
+      const query = toMssqlParams(text);
 
-  try {
-    return await req.query(query);
-  } catch (error) {
-    console.error('[SQL QUERY ERROR]', {
-      query,
-      paramsCount: params.length,
-      message: error.message,
-    });
+      try {
+        return await req.query(query);
+      } catch (error) {
+        console.error('[SQL QUERY ERROR]', {
+          query,
+          paramsCount: params.length,
+          message: error.message,
+        });
 
-    throw error;
-  }
-}
+        throw error;
+      }
+    }
 
     return {
       dialect: 'mssql',
@@ -121,18 +119,31 @@ export async function createDatabase(config) {
   // 2. PostgreSQL - Render
   if (config.dbClient === 'postgres') {
 
+    const databaseUrl = config.databaseUrl;
+
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL is not configured');
+    }
+
     const isLocal =
-      config.databaseUrl.includes('localhost') ||
-      config.databaseUrl.includes('127.0.0.1') ||
-      config.databaseUrl.includes('@postgres:');
+      databaseUrl.includes('localhost') ||
+      databaseUrl.includes('127.0.0.1') ||
+      databaseUrl.includes('@postgres:');
 
     const pool = new Pool({
-      connectionString: config.databaseUrl,
+      connectionString: databaseUrl,
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max: 15,
     });
 
-    await pool.query('SELECT 1');
+    try {
+      await pool.query('SELECT 1');
+      console.log('[success] Connected to PostgreSQL');
+    } catch (error) {
+      console.error('[fatal] PostgreSQL connection failed:', error);
+      await pool.end();
+      throw error;
+    }
 
     return {
       dialect: 'postgres',
